@@ -4,6 +4,7 @@
 #include "config/config_service.h"
 #include "core/input/keybind_matcher.h"
 #include "core/log.h"
+#include "core/text_clipboard.h"
 #include "i18n/i18n.h"
 #include "net/uri.h"
 #include "notification/notification.h"
@@ -21,6 +22,7 @@
 #include "ui/controls/flex.h"
 #include "ui/controls/glyph.h"
 #include "ui/controls/image.h"
+#include "ui/controls/input.h"
 #include "ui/controls/label.h"
 #include "ui/palette.h"
 #include "ui/style.h"
@@ -236,6 +238,19 @@ namespace {
     float metaTextWidth = 0.0F;
   };
 
+  // Plain-text form of a notification placed on the clipboard by the card's copy button.
+  std::string notificationClipboardText(const Notification& notification) {
+    const std::string summary = StringUtils::trimLeadingBlankLines(notification.summary);
+    const std::string body = StringUtils::trimLeadingBlankLines(notification.body);
+    if (summary.empty()) {
+      return body;
+    }
+    if (body.empty()) {
+      return summary;
+    }
+    return summary + "\n\n" + body;
+  }
+
   NotificationCardMetrics measureNotificationCard(
       Renderer& renderer, const NotificationDisplayItem& item, const NotificationHistoryEntry& entry, float scale,
       float width, bool expandedRequested, bool showHistoryActions
@@ -277,8 +292,10 @@ namespace {
     const float iconColumn = iconPx + Style::spaceSm * scale;
     const float actionButtonSize = kNotificationActionButtonSize * scale;
     const float actionButtonsGap = Style::spaceXs * scale;
-    const float headerActionsWidth =
-        actionButtonSize + (metrics.canExpand ? (actionButtonsGap + actionButtonSize) : 0.0F);
+    const bool canCopy = !isHeader;
+    const float headerActionsWidth = actionButtonSize
+        + (metrics.canExpand ? (actionButtonsGap + actionButtonSize) : 0.0F)
+        + (canCopy ? (actionButtonsGap + actionButtonSize) : 0.0F);
 
     float badgeWidth = 0.0F;
     if (isGroup) {
@@ -440,6 +457,8 @@ namespace {
           })
       ));
 
+      m_copy = static_cast<Button*>(m_headerActions->addChild(makeActionButton("copy", scale)));
+      m_copy->setTooltip(i18n::tr("control-center.notifications.copy"));
       m_expand = static_cast<Button*>(m_headerActions->addChild(makeActionButton("chevron-down", scale)));
       m_dismiss = static_cast<Button*>(m_headerActions->addChild(makeActionButton("trash", scale)));
 
@@ -542,6 +561,16 @@ namespace {
       m_meta->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
       m_meta->setMaxWidth(metrics.metaTextWidth);
       m_meta->measure(renderer);
+
+      const bool canCopy = item.kind != NotificationDisplayItemKind::GroupHeader;
+      m_copy->setVisible(canCopy);
+      m_copy->setEnabled(canCopy);
+      m_copy->setParticipatesInLayout(canCopy);
+      m_copy->setOnClick([text = notificationClipboardText(entry.notification)] {
+        if (TextClipboard* clipboard = Input::textClipboard(); clipboard != nullptr) {
+          clipboard->setClipboardText(text);
+        }
+      });
 
       m_expand->setVisible(metrics.canExpand);
       m_expand->setEnabled(metrics.canExpand);
@@ -718,6 +747,7 @@ namespace {
     Glyph* m_fallback = nullptr;
     Label* m_meta = nullptr;
     Flex* m_headerActions = nullptr;
+    Button* m_copy = nullptr;
     Button* m_expand = nullptr;
     Button* m_dismiss = nullptr;
     Label* m_summary = nullptr;
