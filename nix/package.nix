@@ -48,7 +48,8 @@
   cudaSupport ? config.cudaSupport,
 }:
 let
-  version = lib.fileContents ../VERSION;
+  baseVersion = lib.fileContents ../VERSION;
+  version = baseVersion + lib.optionalString (rev != "unknown") "-${rev}";
   stb' = stb.overrideAttrs (_: {
     version = "unstable-2025-10-26";
     src = fetchFromGitHub {
